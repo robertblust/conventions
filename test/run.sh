@@ -213,7 +213,10 @@ rm -f "$MEMBER/repositories.test.md"
 # The hook runs the checker through npx, which clones meta-model. Git exports GIT_INDEX_FILE to
 # the hook in a linked worktree and for commit -a, and a clone that inherits it writes
 # meta-model's index over the member's. A stand-in npx on the PATH refuses when any of git's
-# repository variables reaches it, and records what it was asked to run.
+# repository variables reaches it, records what it was asked to run and where, and runs the
+# command it was given with a stand-in checker that records where it ran. npx has to start
+# outside the member, because inside meta-model npm takes the checkout for the package and
+# finds no command, and the checker has to run inside it, because it reads git from there.
 SEATED=$TMP/seated
 NPXBIN=$TMP/npxbin
 mkdir -p "$SEATED" "$NPXBIN" "$FAKEHOME/git/acme/mental-model/.companygraph"
@@ -221,16 +224,26 @@ echo '{ "name": "acme", "tooling" : "4.5.6" }' > "$FAKEHOME/git/acme/mental-mode
 cat > "$NPXBIN/npx" << 'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$NPX_ARGS"
+pwd -P >> "$NPX_CWD"
 for v in GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE; do
   eval "val=\${$v:-}"
   if [ -n "$val" ]; then echo "npx stub: $v reached the checker as $val" >&2; exit 3; fi
 done
+while [ $# -gt 0 ]; do
+  if [ "$1" = -c ]; then exec sh -c "$2"; fi
+  shift
+done
 exit 0
 EOF
-chmod +x "$NPXBIN/npx"
+cat > "$NPXBIN/companygraph" << 'EOF'
+#!/bin/sh
+printf '%s %s\n' "$(pwd -P)" "$*" >> "$CHECKER_RAN"
+exit 0
+EOF
+chmod +x "$NPXBIN/npx" "$NPXBIN/companygraph"
 seated() {
-  ( cd "$1" && shift && HOME=$FAKEHOME PATH=$NPXBIN:$PATH NPX_ARGS=$TMP/npx-args CONVENTIONS_REPOSITORIES=repositories.test.md \
-      git -c user.name=R -c user.email=r@x.io "$@" 2>&1 )
+  ( cd "$1" && shift && HOME=$FAKEHOME PATH=$NPXBIN:$PATH NPX_ARGS=$TMP/npx-args NPX_CWD=$TMP/npx-cwd CHECKER_RAN=$TMP/checker-ran \
+      CONVENTIONS_REPOSITORIES=repositories.test.md git -c user.name=R -c user.email=r@x.io "$@" 2>&1 )
 }
 git -C "$SEATED" init -q
 mkdir -p "$SEATED/conventions/hooks"
@@ -241,8 +254,13 @@ git -C "$SEATED" remote add origin https://github.com/acme/widget.git
 git -C "$SEATED" config core.hooksPath conventions/hooks
 git -C "$SEATED" add -A
 if out=$(seated "$SEATED" commit -q -m first); then ok "a commit in the main checkout passes the hook"; else bad "a commit in the main checkout failed: $out"; fi
-if grep -qx -- "--yes --package @companygraph/meta-model@4.5.6 companygraph commits $FAKEHOME/git/acme/mental-model --message .*" "$TMP/npx-args" 2> /dev/null
+if grep -q -- "^--yes --package @companygraph/meta-model@4.5.6 -c " "$TMP/npx-args" 2> /dev/null
 then ok "the hook runs the checker at the release the governing manifest's tooling names"; else bad "npx was not asked for @companygraph/meta-model@4.5.6: $(cat "$TMP/npx-args" 2> /dev/null)"; fi
+seated_top=$(cd "$SEATED" && pwd -P)
+if [ "$(head -1 "$TMP/npx-cwd" 2> /dev/null)" != "$seated_top" ] && ! head -1 "$TMP/npx-cwd" | grep -q "^$seated_top/"
+then ok "npx starts outside the member"; else bad "npx started inside the member: $(head -1 "$TMP/npx-cwd" 2> /dev/null)"; fi
+if grep -qx -- "$seated_top commits $FAKEHOME/git/acme/mental-model --message $seated_top/.*COMMIT_EDITMSG" "$TMP/checker-ran" 2> /dev/null
+then ok "the checker runs inside the member against its organization's instance"; else bad "the checker did not run inside the member: $(cat "$TMP/checker-ran" 2> /dev/null)"; fi
 git -C "$SEATED" worktree add -q "$TMP/seated-side" -b side 2> /dev/null
 echo two > "$TMP/seated-side/b.txt"
 git -C "$TMP/seated-side" add b.txt
@@ -852,9 +870,10 @@ fi
 yml=$HERE/.github/workflows/check.yml
 # shellcheck disable=SC2016 # literal workflow expression, not command substitution
 if grep -q 'fetch-depth: 0' "$yml" && grep -q 'repository: ${{ github.repository_owner }}/mental-model' "$yml" \
-  && grep -q "hashFiles('.companygraph/manifest.json') == ''" "$yml" && grep -q 'companygraph commits .governing-instance --range' "$yml" \
+  && grep -q "hashFiles('.companygraph/manifest.json') == ''" "$yml" && grep -q 'CG_INSTANCE="$PWD/.governing-instance"' "$yml" \
+  && grep -q 'cd "$RUNNER_TEMP"' "$yml" && grep -q 'cd "$CG_TOP" && companygraph commits "$CG_INSTANCE" --range "$CG_RANGE"' "$yml" \
   && grep -q "require('./.governing-instance/.companygraph/manifest.json').tooling" "$yml" && ! grep -q 'COMPANYGRAPH_RELEASE' "$yml"
-then ok "the check job judges a model-less member's commits against its organization's instance, at the release its manifest names"; else bad "check.yml does not run the seat check for a member with no model"; fi
+then ok "the check job judges a model-less member's commits against its organization's instance, at the release its manifest names, with npx started outside the checkout"; else bad "check.yml does not run the seat check for a member with no model"; fi
 
 # this repository's own CI checks its pull requests against robertblust/mental-model too, since
 # it carries no model of its own and calls ci.yml rather than the reusable check.yml
