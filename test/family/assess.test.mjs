@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readMember, assessPins, releaseBlock, handPulls, pendingRelease, unreleasedCommits, isVendored, resyncOnly, mainState, missingSteps } from '../../family/assess.mjs';
+import { readFileSync } from 'node:fs';
 import { fakeGithub } from './fake-github.mjs';
 
 const A = 'a'.repeat(40);
@@ -132,6 +133,16 @@ test('there are no unreleased commits without a release or when main is not ahea
 test('a vendored path is one the conventions sync writes', () => {
   for (const p of ['conventions/WRITING.md', 'conventions.json', 'pins.json', 'AGENTS.md', 'CLAUDE.md', 'SECURITY.md', '.markdownlint-cli2.jsonc', '.github/workflows/conventions.yml', '.github/dependabot.yml']) assert.equal(isVendored(p), true, p);
   for (const p of ['README.md', 'docs/SECURITY.md', 'docs/conventions/x.md', '.github/workflows/test.yml', 'src/AGENTS.md']) assert.equal(isVendored(p), false, p);
+});
+
+// The sync's root files and this list are kept by hand in two places. A root file the sync
+// writes and this list lacks would hold every member's release back as unreleased work, and
+// nothing else would turn red.
+test('every root file the conventions sync writes is a vendored path', () => {
+  const script = readFileSync(new URL('../../conventions/conventions-sync', import.meta.url), 'utf8');
+  const roots = script.match(/^ROOT_FILES="([^"]+)"$/m)?.[1].split(' ') ?? [];
+  assert.ok(roots.includes('CLAUDE.md'), 'ROOT_FILES was not read from conventions-sync');
+  for (const p of roots) assert.equal(isVendored(p), true, p);
 });
 
 test('main is red, pending, none or green by its check runs', () => {
