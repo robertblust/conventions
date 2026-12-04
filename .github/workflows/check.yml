@@ -46,7 +46,13 @@ jobs:
         if: github.event_name == 'pull_request' && hashFiles('.companygraph/manifest.json') == ''
         # The checker is the release the governing instance's manifest names as `tooling`, as the
         # commit-msg hook takes it, so the seat check runs at the release that instance's seats
-        # were checked with and this family pins no meta-model release of its own.
+        # were checked with and this family pins no meta-model release of its own. npx starts outside
+        # the checkout, because in meta-model at that release npm takes the checkout for the package
+        # and finds no command; the checker then runs back in the checkout, where it reads git.
+        env:
+          CG_RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
         run: |
           tooling=$(node -p "require('./.governing-instance/.companygraph/manifest.json').tooling")
-          npx --yes --package "@companygraph/meta-model@${tooling}" companygraph commits .governing-instance --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          export CG_TOP="$PWD" CG_INSTANCE="$PWD/.governing-instance"
+          cd "$RUNNER_TEMP"
+          npx --yes --package "@companygraph/meta-model@${tooling}" -c 'cd "$CG_TOP" && companygraph commits "$CG_INSTANCE" --range "$CG_RANGE"'
