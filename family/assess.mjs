@@ -250,10 +250,11 @@ export function carriedWork(github, repo) {
 // The hand pull requests a release of this member would carry.
 export const handPulls = (github, repo) => carriedWork(github, repo).pulls;
 
-// What the conventions sync writes into a member, and the files beside it a member keeps by
-// hand that no consumer builds from: pins.json, the conventions workflow, the excludes in
-// conventions.json, CLAUDE.md, SECURITY.md, and .github/dependabot.yml, whose family ignores
-// PINS.md asks for. A commit that touches nothing else is a re-sync, a formality a release still owes but no
+// What the conventions sync writes into a member — conventions/, the block in AGENTS.md, and
+// CLAUDE.md, SECURITY.md and the Markdown rule set at its root — and the files beside it a
+// member keeps by hand that no consumer builds from: pins.json, the conventions workflow, the
+// excludes in conventions.json, and .github/dependabot.yml, whose family ignores PINS.md asks
+// for. A commit that touches nothing else is a re-sync, a formality a release still owes but no
 // one has to read, so a hand edit to one of these files counts as re-sync only by design.
 const VENDORED = new Set(['conventions.json', 'pins.json', 'AGENTS.md', 'CLAUDE.md', 'SECURITY.md', '.markdownlint-cli2.jsonc', '.github/workflows/conventions.yml', '.github/dependabot.yml']);
 export const isVendored = (path) => path.startsWith('conventions/') || VENDORED.has(path);
