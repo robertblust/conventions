@@ -2,7 +2,7 @@
 
 > No family repository says how to report a vulnerability. GitHub shows "Security policy · Disabled" on each, and a finder has only a public issue to write in. This spec gives every member one `SECURITY.md`, the same text everywhere, handed out by `conventions-sync` and held by its `check`.
 
-Status: approach decided by the owner on December 4, 2026: the file goes to every family repository through the sync. The text in section 3 and the calls in section 5 await the owner's approval.
+Status: decided by the owner on December 4, 2026: the file goes to every family repository through the sync, with the text in section 3 and the calls in section 5 as written.
 
 ---
 
@@ -53,7 +53,7 @@ The builder holds this text to `WRITING.md` and the Markdown rules like any othe
 - `README.md`: the paragraph on root files names the second reason a file sits there.
 - A release of this repository. Members take it inside their own next pull request, as always; no wave.
 
-## 5. Calls made here, for the owner to correct
+## 5. Calls made here, approved by the owner
 
 - **Fallback address: `security@blust.ch`, one for all three owners.** The text is identical everywhere, and the reports reach one person. The address has to exist before the release; only the owner can create it.
 - **Seven days to a first answer.** A promise one person can keep through a week away.
