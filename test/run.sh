@@ -32,6 +32,12 @@ fi
 if [ -f "$MEMBER/.markdownlint-cli2.jsonc" ]; then ok "sync writes the rule set at the member's root"; else bad "sync did not write the rule set at the member's root"; fi
 if cmp -s "$MEMBER/.markdownlint-cli2.jsonc" "$HERE/.markdownlint-cli2.jsonc"
 then ok "the root rule set is byte-identical to the source"; else bad "the root rule set differs from the source"; fi
+# The security policy goes there too, because GitHub reads it at the root and shows it on the
+# Security tab.
+if cmp -s "$MEMBER/SECURITY.md" "$HERE/SECURITY.md"
+then ok "sync writes the security policy at the member's root, byte-identical"; else bad "the member's SECURITY.md is missing or differs from the source"; fi
+if grep -q '"SECURITY\.md": "sha256:' "$MEMBER/conventions/manifest.json"
+then ok "the manifest hashes the security policy"; else bad "the manifest does not hash SECURITY.md"; fi
 # The two editor files are the member's own: written where it has none, never over one it has.
 for f in .vscode/settings.json .vscode/extensions.json; do
   if [ -f "$MEMBER/$f" ]; then ok "sync seeds $f where a member has none"; else bad "sync did not seed $f"; fi
@@ -83,8 +89,18 @@ if echo "$out" | grep -q '\.markdownlint-cli2.jsonc differs'; then ok "check nam
 rm "$MEMBER/.markdownlint-cli2.jsonc"
 out=$(run check 2>&1 || true)
 if echo "$out" | grep -q '\.markdownlint-cli2.jsonc is missing'; then ok "check names a missing root file"; else bad "check missed a missing root file: $out"; fi
+# a policy a member wrote for itself is named like any edited root file, and sync replaces it
+printf 'our own policy\n' > "$MEMBER/SECURITY.md"
+out=$(run check 2>&1 || true)
+if echo "$out" | grep -q 'SECURITY.md differs'; then ok "check names a security policy a member wrote for itself"; else bad "check missed a member's own SECURITY.md: $out"; fi
+rm "$MEMBER/SECURITY.md"
+out=$(run check 2>&1 || true)
+if echo "$out" | grep -q 'SECURITY.md is missing'; then ok "check names a missing security policy"; else bad "check missed a missing SECURITY.md: $out"; fi
+printf 'our own policy\n' > "$MEMBER/SECURITY.md"
 run sync > /dev/null
 if run check > /dev/null; then ok "sync restores the root files"; else bad "sync did not restore the root files: $(run check 2>&1)"; fi
+if cmp -s "$MEMBER/SECURITY.md" "$HERE/SECURITY.md"
+then ok "sync replaces a member's own security policy with the release's"; else bad "sync left a member's own SECURITY.md"; fi
 
 # what an earlier release vendored and this one does not is removed by sync and named until then
 printf 'the old rule set\n' > "$MEMBER/conventions/markdown.markdownlint-cli2.jsonc"
@@ -283,6 +299,8 @@ SELFUPDATING=$TMP/selfupdating-conventions-sync
 cp "$HERE/conventions/conventions-sync" "$SELFUPDATING"
 sed -i.bak 's/^FILES="\(.*\) conventions-check.*"$/FILES="\1"/' "$SELFUPDATING" && rm -f "$SELFUPDATING.bak"
 if grep '^FILES=' "$SELFUPDATING" | grep -q conventions-check; then bad "the trimmed FILES still names conventions-check"; fi
+sed -i.bak 's/^ROOT_FILES="\(.*\) SECURITY\.md"$/ROOT_FILES="\1"/' "$SELFUPDATING" && rm -f "$SELFUPDATING.bak"
+if grep '^ROOT_FILES=' "$SELFUPDATING" | grep -q SECURITY; then bad "the trimmed ROOT_FILES still names SECURITY.md"; fi
 UPGRADE=$TMP/upgrade
 mkdir -p "$UPGRADE"
 printf '{ "repo": "robertblust/conventions", "tag": "v1.0.0" }\n' > "$UPGRADE/conventions.json"
@@ -290,6 +308,10 @@ printf '{ "repo": "robertblust/conventions", "tag": "v1.0.0" }\n' > "$UPGRADE/co
 if [ -f "$UPGRADE/conventions/conventions-check" ]
 then ok "a script that knows to re-exec vendors a file its own FILES lacks in one sync"
 else bad "conventions-check is still missing after one sync from a script that knows to re-exec"
+fi
+if [ -f "$UPGRADE/SECURITY.md" ]
+then ok "a script that knows to re-exec writes a root file its own ROOT_FILES lacks in one sync"
+else bad "SECURITY.md is still missing after one sync from a script that knows to re-exec"
 fi
 if (cd "$UPGRADE" && CONVENTIONS_SOURCE="$HERE" sh conventions/conventions-sync check) > /dev/null
 then ok "check passes after that one sync"
