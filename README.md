@@ -31,6 +31,12 @@ sh conventions/conventions-sync sync    # bring the copy to the release conventi
 
 `sync` also points `core.hooksPath` at the vendored `conventions/hooks` in a member's clone. This repository is the source rather than a member, its own `conventions.json` carries no pin, and `sync` does not run here, so run `git config core.hooksPath conventions/hooks` once by hand instead. `sync` also appends to a member's own `.gitignore` the line that keeps an agent tool's local settings out of the repository, because those settings can hold a secret and an ignore kept on one machine does not travel with a clone; `check` fails where the line is missing or the file is tracked, and this repository carries the line in its `.gitignore` by hand.
 
+The hook judges a commit by the seats of the member's governing instance: the member itself where it holds a `.companygraph/manifest.json`, and otherwise its organization's `mental-model` at the local path `REPOSITORIES.md` gives. A repository whose seats are another instance's names that instance by its local path under `governing-instance`. A name is a choice where the other two are inferred, so the hook takes it before either. No runner reads a path on the owner's machine, so the job below skips its seat check for such a member and says so, and the hook is the one place the seat is held:
+
+```json
+{ "repo": "robertblust/conventions", "tag": "v1.66.0", "governing-instance": "~/git/acme/mental-model" }
+```
+
 Then add `.github/workflows/conventions.yml`, which calls the job every member runs:
 
 ```yaml

@@ -34,16 +34,28 @@ jobs:
         with:
           node-version: 22
       - run: sh conventions/conventions-format
+      # A member whose seats are another instance's names it in conventions.json by its local path.
+      # No runner reads a path on the owner's machine, so there the commit-msg hook alone holds the
+      # seat, and the two steps below are skipped with a line that says so.
+      - name: a governing instance conventions.json names
+        id: named
+        if: github.event_name == 'pull_request'
+        run: |
+          named=$(tr -d '\n' < conventions.json | sed -n 's/.*"governing-instance" *: *"\([^"]*\)".*/\1/p')
+          echo "path=$named" >> "$GITHUB_OUTPUT"
+          if [ -n "$named" ]; then
+            echo "! conventions: conventions.json names $named as the governing instance, a local path no runner reads, so the seat check runs in the commit-msg hook alone"
+          fi
       # A member with no model of its own is governed by its organization's instance. A member
       # that is an instance runs the same check from the instance workflow, so it is skipped here.
       - name: the governing instance
-        if: github.event_name == 'pull_request' && hashFiles('.companygraph/manifest.json') == ''
+        if: github.event_name == 'pull_request' && hashFiles('.companygraph/manifest.json') == '' && steps.named.outputs.path == ''
         uses: actions/checkout@v5
         with:
           repository: ${{ github.repository_owner }}/mental-model
           path: .governing-instance
       - name: every commit names a seat its phase lists
-        if: github.event_name == 'pull_request' && hashFiles('.companygraph/manifest.json') == ''
+        if: github.event_name == 'pull_request' && hashFiles('.companygraph/manifest.json') == '' && steps.named.outputs.path == ''
         # The checker is the release the governing instance's manifest names as `tooling`, as the
         # commit-msg hook takes it, so the seat check runs at the release that instance's seats
         # were checked with and this family pins no meta-model release of its own. npx starts outside

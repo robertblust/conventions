@@ -224,6 +224,28 @@ if echo "$out" | grep -q 'stub: refused on stdout' && echo "$out" | grep -q 'git
 then ok "a refusal keeps the checker's text and says how to fix the commit"; else bad "a refusal lost the checker's text or gave no fix: $out"; fi
 rm -rf "$FAKEHOME/git/acme/mental-model"
 if out=$(try_commit 3) && echo "$out" | grep -q 'no clone of acme/mental-model'; then ok "the hook names a missing instance clone and lets the commit through"; else bad "the hook refused, or did not name the missing clone: $out"; fi
+# A member whose seats are another instance's names that instance in conventions.json by its local
+# path, and the path it names wins over its organization's instance and over a manifest of its own.
+mkdir -p "$FAKEHOME/git/acme/mental-model/.companygraph" "$FAKEHOME/elsewhere/model/.companygraph"
+echo '{"tooling":"0.0.0"}' > "$FAKEHOME/git/acme/mental-model/.companygraph/manifest.json"
+echo '{"tooling":"0.0.0"}' > "$FAKEHOME/elsewhere/model/.companygraph/manifest.json"
+pin_before=$(cat "$MEMBER/conventions.json")
+printf '{\n  "repo": "robertblust/conventions",\n  "tag": "v1.0.0",\n  "governing-instance": "~/elsewhere/model"\n}\n' > "$MEMBER/conventions.json"
+rm -f "$STUB/args"
+if try_commit 0 > /dev/null && grep -q "commits $FAKEHOME/elsewhere/model --message" "$STUB/args"
+then ok "the instance conventions.json names wins over the organization's, with ~/ expanded"; else bad "the hook did not take the instance conventions.json names: $(cat "$STUB/args" 2> /dev/null)"; fi
+mkdir -p "$MEMBER/.companygraph"
+echo '{"tooling":"0.0.0"}' > "$MEMBER/.companygraph/manifest.json"
+rm -f "$STUB/args"
+if try_commit 0 > /dev/null && grep -q "commits $FAKEHOME/elsewhere/model --message" "$STUB/args"
+then ok "the instance conventions.json names wins over a manifest of the member's own"; else bad "the member's own manifest won over the instance conventions.json names: $(cat "$STUB/args" 2> /dev/null)"; fi
+if out=$(try_commit 1) && echo "$out" | grep -q 'seat check did not run here (exit 1); nothing else runs it here' && ! echo "$out" | grep -q "pull request's check"
+then ok "where the checker cannot run for a named instance, the hook promises no pull request's check"; else bad "the hook promised a check no pull request runs for a named instance: $out"; fi
+rm -rf "$MEMBER/.companygraph" "$FAKEHOME/elsewhere"
+if out=$(try_commit 3) && echo "$out" | grep -q "no instance at $FAKEHOME/elsewhere/model"
+then ok "the hook names a missing named instance and lets the commit through"; else bad "the hook refused, or did not name the missing named instance: $out"; fi
+printf '%s\n' "$pin_before" > "$MEMBER/conventions.json"
+rm -rf "$FAKEHOME/git/acme/mental-model"
 rm -f "$MEMBER/repositories.test.md"
 
 # The hook runs the checker through npx, which clones meta-model. Git exports GIT_INDEX_FILE to
@@ -896,6 +918,15 @@ if grep -q 'fetch-depth: 0' "$yml" && grep -q 'repository: ${{ github.repository
   && grep -q 'cd "$RUNNER_TEMP"' "$yml" && grep -q 'cd "$CG_TOP" && companygraph commits "$CG_INSTANCE" --range "$CG_RANGE"' "$yml" \
   && grep -q "require('./.governing-instance/.companygraph/manifest.json').tooling" "$yml" && ! grep -q 'COMPANYGRAPH_RELEASE' "$yml"
 then ok "the check job judges a model-less member's commits against its organization's instance, at the release its manifest names, with npx started outside the checkout"; else bad "check.yml does not run the seat check for a member with no model"; fi
+# a member that names its governing instance by a local path is checked by its hook alone, since
+# no runner reads that path: the job reads the name as the hook does and skips both seat steps
+# shellcheck disable=SC2016 # literal workflow expressions, not command substitution
+if grep -q 'id: named' "$yml" && grep -qF "sed -n 's/.*\"governing-instance\" *: *\"\\([^\"]*\\)\".*/\\1/p'" "$yml" \
+  && [ "$(grep -c "hashFiles('.companygraph/manifest.json') == '' && steps.named.outputs.path == ''" "$yml")" = 2 ]
+then ok "the check job skips both seat steps for a member that names its governing instance"; else bad "check.yml does not skip the seat steps where conventions.json names the governing instance"; fi
+named_line=$(sed -n "s/^ *named=\$(\(.*\))$/\1/p" "$yml")
+named_got=$(cd "$TMP" && printf '{\n  "repo": "r",\n  "governing-instance": "/srv/x/y"\n}\n' > named.json && eval "$(printf '%s' "$named_line" | sed 's/conventions\.json/named.json/')")
+if [ "$named_got" = "/srv/x/y" ]; then ok "the check job reads the named instance from a conventions.json written over several lines"; else bad "the check job read '$named_got' from a conventions.json over several lines"; fi
 
 # this repository's own CI checks its pull requests against robertblust/mental-model too, since
 # it carries no model of its own and calls ci.yml rather than the reusable check.yml
