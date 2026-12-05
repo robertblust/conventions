@@ -916,6 +916,15 @@ if grep -q 'fetch-depth: 0' "$yml" && grep -q 'repository: ${{ github.repository
   && grep -q 'cd "$RUNNER_TEMP"' "$yml" && grep -q 'cd "$CG_TOP" && companygraph commits "$CG_INSTANCE" --range "$CG_RANGE"' "$yml" \
   && grep -q "require('./.governing-instance/.companygraph/manifest.json').tooling" "$yml" && ! grep -q 'COMPANYGRAPH_RELEASE' "$yml"
 then ok "the check job judges a model-less member's commits against its organization's instance, at the release its manifest names, with npx started outside the checkout"; else bad "check.yml does not run the seat check for a member with no model"; fi
+# a member that names its governing instance by a local path is checked by its hook alone, since
+# no runner reads that path: the job reads the name as the hook does and skips both seat steps
+# shellcheck disable=SC2016 # literal workflow expressions, not command substitution
+if grep -q 'id: named' "$yml" && grep -qF "sed -n 's/.*\"governing-instance\" *: *\"\\([^\"]*\\)\".*/\\1/p'" "$yml" \
+  && [ "$(grep -c "hashFiles('.companygraph/manifest.json') == '' && steps.named.outputs.path == ''" "$yml")" = 2 ]
+then ok "the check job skips both seat steps for a member that names its governing instance"; else bad "check.yml does not skip the seat steps where conventions.json names the governing instance"; fi
+named_line=$(sed -n "s/^ *named=\$(\(.*\))$/\1/p" "$yml")
+named_got=$(cd "$TMP" && printf '{\n  "repo": "r",\n  "governing-instance": "/srv/x/y"\n}\n' > named.json && eval "$(printf '%s' "$named_line" | sed 's/conventions\.json/named.json/')")
+if [ "$named_got" = "/srv/x/y" ]; then ok "the check job reads the named instance from a conventions.json written over several lines"; else bad "the check job read '$named_got' from a conventions.json over several lines"; fi
 
 # this repository's own CI checks its pull requests against robertblust/mental-model too, since
 # it carries no model of its own and calls ci.yml rather than the reusable check.yml
