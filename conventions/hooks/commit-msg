@@ -1,7 +1,8 @@
 #!/bin/sh
 # Refuses a commit whose author is a seat of the governing instance that the phase named in its
 # trailers does not list, as WORKING.md says under Branches and commits. The governing instance
-# is this repository where it is one, and otherwise its organization's mental-model at the
+# is the one conventions.json names by its local path under "governing-instance" where it names
+# one, then this repository where it is one, and otherwise its organization's mental-model at the
 # local path REPOSITORIES.md gives. The check is companygraph commits, at the release that
 # instance's manifest names, so this family pins no meta-model release of its own. Only the
 # checker's refusal (exit 3) refuses the commit; where the check cannot run — no clone, offline,
@@ -9,7 +10,17 @@
 # request's check runs it again.
 top=$(git rev-parse --show-toplevel) || exit 0
 list=${CONVENTIONS_REPOSITORIES:-conventions/REPOSITORIES.md}
-if [ -f "$top/.companygraph/manifest.json" ]; then
+# Named first, because a name is a choice and the other two are inferred. No pull request's check
+# can read a local path, so where the named one is missing, nothing else runs the check here.
+named=$(tr -d '\n' < "$top/conventions.json" 2> /dev/null | sed -n 's/.*"governing-instance" *: *"\([^"]*\)".*/\1/p')
+case $named in \~/*) named=$HOME/${named#\~/} ;; esac
+if [ -n "$named" ]; then
+  if [ ! -f "$named/.companygraph/manifest.json" ]; then
+    echo "commit-msg: no instance at $named, which conventions.json names as the governing instance; the seat check did not run, and nothing else runs it here" >&2
+    exit 0
+  fi
+  instance=$named
+elif [ -f "$top/.companygraph/manifest.json" ]; then
   instance=$top
 else
   org=$(git -C "$top" remote get-url origin 2> /dev/null | sed -n 's#.*github\.com[:/]\([^/]*\)/.*#\1#p')

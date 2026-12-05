@@ -224,6 +224,26 @@ if echo "$out" | grep -q 'stub: refused on stdout' && echo "$out" | grep -q 'git
 then ok "a refusal keeps the checker's text and says how to fix the commit"; else bad "a refusal lost the checker's text or gave no fix: $out"; fi
 rm -rf "$FAKEHOME/git/acme/mental-model"
 if out=$(try_commit 3) && echo "$out" | grep -q 'no clone of acme/mental-model'; then ok "the hook names a missing instance clone and lets the commit through"; else bad "the hook refused, or did not name the missing clone: $out"; fi
+# A member whose seats are another instance's names that instance in conventions.json by its local
+# path, and the path it names wins over its organization's instance and over a manifest of its own.
+mkdir -p "$FAKEHOME/git/acme/mental-model/.companygraph" "$FAKEHOME/elsewhere/model/.companygraph"
+echo '{"tooling":"0.0.0"}' > "$FAKEHOME/git/acme/mental-model/.companygraph/manifest.json"
+echo '{"tooling":"0.0.0"}' > "$FAKEHOME/elsewhere/model/.companygraph/manifest.json"
+pin_before=$(cat "$MEMBER/conventions.json")
+printf '{\n  "repo": "robertblust/conventions",\n  "tag": "v1.0.0",\n  "governing-instance": "~/elsewhere/model"\n}\n' > "$MEMBER/conventions.json"
+rm -f "$STUB/args"
+if try_commit 0 > /dev/null && grep -q "commits $FAKEHOME/elsewhere/model --message" "$STUB/args"
+then ok "the instance conventions.json names wins over the organization's, with ~/ expanded"; else bad "the hook did not take the instance conventions.json names: $(cat "$STUB/args" 2> /dev/null)"; fi
+mkdir -p "$MEMBER/.companygraph"
+echo '{"tooling":"0.0.0"}' > "$MEMBER/.companygraph/manifest.json"
+rm -f "$STUB/args"
+if try_commit 0 > /dev/null && grep -q "commits $FAKEHOME/elsewhere/model --message" "$STUB/args"
+then ok "the instance conventions.json names wins over a manifest of the member's own"; else bad "the member's own manifest won over the instance conventions.json names: $(cat "$STUB/args" 2> /dev/null)"; fi
+rm -rf "$MEMBER/.companygraph" "$FAKEHOME/elsewhere"
+if out=$(try_commit 3) && echo "$out" | grep -q "no instance at $FAKEHOME/elsewhere/model"
+then ok "the hook names a missing named instance and lets the commit through"; else bad "the hook refused, or did not name the missing named instance: $out"; fi
+printf '%s\n' "$pin_before" > "$MEMBER/conventions.json"
+rm -rf "$FAKEHOME/git/acme/mental-model"
 rm -f "$MEMBER/repositories.test.md"
 
 # The hook runs the checker through npx, which clones meta-model. Git exports GIT_INDEX_FILE to
