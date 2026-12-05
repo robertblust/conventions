@@ -239,6 +239,8 @@ echo '{"tooling":"0.0.0"}' > "$MEMBER/.companygraph/manifest.json"
 rm -f "$STUB/args"
 if try_commit 0 > /dev/null && grep -q "commits $FAKEHOME/elsewhere/model --message" "$STUB/args"
 then ok "the instance conventions.json names wins over a manifest of the member's own"; else bad "the member's own manifest won over the instance conventions.json names: $(cat "$STUB/args" 2> /dev/null)"; fi
+if out=$(try_commit 1) && echo "$out" | grep -q 'seat check did not run here (exit 1); nothing else runs it here' && ! echo "$out" | grep -q "pull request's check"
+then ok "where the checker cannot run for a named instance, the hook promises no pull request's check"; else bad "the hook promised a check no pull request runs for a named instance: $out"; fi
 rm -rf "$MEMBER/.companygraph" "$FAKEHOME/elsewhere"
 if out=$(try_commit 3) && echo "$out" | grep -q "no instance at $FAKEHOME/elsewhere/model"
 then ok "the hook names a missing named instance and lets the commit through"; else bad "the hook refused, or did not name the missing named instance: $out"; fi
