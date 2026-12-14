@@ -106,6 +106,7 @@ The German cells are inline code because the prose check reads no language and a
 | step | step | `Schritt` | The flow pack's type: one thing on the path of a flow, a task, `die Aufgabe`, an event, `das Ereignis`, or a call to another flow, `der Aufruf`. Masculine, `der Schritt`; its lane stays `die Lane`, as German process modelers say it. |
 | flow data object | flow data object | `Flow-Datenobjekt` | The flow pack's type: something a flow's steps read and write, in the form it has at that point of the work. Neuter, `das Flow-Datenobjekt`; `das Datenobjekt` alone once the sentence has named the flow. |
 | step kind | step kind | `Schrittart` | The flow pack's type: what sort of step a company has, in its own words. Feminine, `die Schrittart`, with `Art` as every kind takes it. |
+| success path | success path | `Erfolgspfad` | The shortest way through a flow from its start to an end the model marks a success, drawn green in the chat's flow diagrams. Masculine, `der Erfolgspfad`, built on the `Pfad` the flow's reading line already uses. Not `Happy Path`, which is English jargon, and not `Normalablauf`. |
 | credit meter | credit meter | `Abrechnung nach Guthaben` | Billing against a prepaid balance. |
 | backfill | backfill | `Historischer Import` | The first import of the history before live data. |
 | walk-in | walk-in | `Walk-in` | A guest without a reservation, as Swiss hotels say it; plural `Walk-ins`. |
