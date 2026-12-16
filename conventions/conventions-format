@@ -82,24 +82,49 @@ fi
 
 # The tool reads its arguments as globs; a leading colon makes each path literal, so a file
 # name with brackets or parentheses in it is the file and not a pattern.
-set -- --config "$RULES"
-while IFS= read -r f; do
-  set -- "$@" ":$f"
-done <<EOF
-$files
-EOF
+# npx hands the tool its arguments through a shell as one line, and Linux refuses a single string
+# over 128 KiB, so a repository whose Markdown paths add up to more than that ran nothing at all:
+# the tool never started and no file was checked (a model of 2,362 pages, Dec 16, 2026). The files go to the
+# tool in batches whose paths add up to at most BATCH bytes, far below the limit, and the batches
+# give one result. CONVENTIONS_FORMAT_BATCH overrides the size, which is how the tests make
+# several batches out of a few files.
+BATCH=${CONVENTIONS_FORMAT_BATCH:-60000}
+batches=$(mktemp -d)
+trap 'rm -rf "$batches"' EXIT
+printf '%s\n' "$files" | LC_ALL=C awk -v max="$BATCH" -v dir="$batches" '
+  BEGIN { n = 1; size = 0; out = sprintf("%s/%05d", dir, n) }
+  { len = length($0) + 2
+    if (size > 0 && size + len > max) { close(out); n++; size = 0; out = sprintf("%s/%05d", dir, n) }
+    print > out; size += len }'
 
 lint() { npx --yes "markdownlint-cli2@$VERSION" "$@" 2>&1; }
+
+# Runs the tool over each batch, fixing where the first argument is fix; prints what it said,
+# and fails where any batch failed.
+lint_all() {
+  mode=$1
+  failed=0
+  for batch in "$batches"/*; do
+    set --
+    if [ "$mode" = fix ]; then set -- --fix; fi
+    set -- "$@" --config "$RULES"
+    while IFS= read -r f; do
+      set -- "$@" ":$f"
+    done < "$batch"
+    lint "$@" || failed=1
+  done
+  return "$failed"
+}
 
 # Two fixes on one line are applied one per pass, and a padded table's delimiter row takes two,
 # the spacing and the length, so fix runs again while hits remain, three passes at most.
 if [ "$cmd" = fix ]; then
   passes=0
-  while [ "$passes" -lt 3 ] && ! lint --fix "$@" > /dev/null; do passes=$((passes + 1)); done
+  while [ "$passes" -lt 3 ] && ! lint_all fix > /dev/null; do passes=$((passes + 1)); done
 fi
 
 markdown=0
-if out=$(lint "$@"); then
+if out=$(lint_all check); then
   if [ "$cmd" = fix ]; then echo "✓ every Markdown file is in the family's form, fixed where it was not"
   else echo "✓ every Markdown file is in the family's form"; fi
 else

@@ -811,6 +811,34 @@ EOF
   else bad "fix did not write dashes and asterisks: $(cat "$F/docs/c.md")"
   fi
 
+  # The files go to the tool in batches. Batches of a few bytes put each file in one of its own,
+  # and the hits of every batch are reported, not only the last one's.
+  mkdir -p "$F/batch"
+  cp "$TMP/padded.md" "$F/batch/a.md"
+  cp "$TMP/compact.md" "$F/batch/b.md"
+  cp "$TMP/padded.md" "$F/batch/c.md"
+  out=$(CONVENTIONS_FORMAT_BATCH=40 fcheck 2>&1 || true)
+  if echo "$out" | grep -q 'batch/a.md:4' && echo "$out" | grep -q 'batch/c.md:4' && ! echo "$out" | grep -q 'batch/b.md' && ! echo "$out" | grep -q 'did not run'
+  then ok "each batch's hits are reported, the first and the last batch's alike"
+  else bad "a batch's hits went missing: $out"
+  fi
+  rm -r "$F/batch"
+
+  # Paths that add up to more than 128 KiB, which Linux refuses as one string, so the tool never
+  # started when the paths went to it at once (a model of 2,362 pages, Dec 16, 2026). In batches it runs.
+  # The limit is Linux's, so on macOS this passed before as well; CI's runner is the proof.
+  mkdir -p "$F/many"
+  long=a-page-whose-name-is-as-long-as-a-decision-s-title-in-a-mental-model-written-out-in-plain-words
+  i=0
+  while [ "$i" -lt 1500 ]; do
+    printf '# Page\n' > "$F/many/$long-$i.md"
+    i=$((i + 1))
+  done
+  if out=$(fcheck 2>&1); then ok "Markdown paths over 128 KiB are formatted, in batches"
+  else bad "paths over 128 KiB were not formatted: $(echo "$out" | tail -3)"
+  fi
+  rm -r "$F/many"
+
   cp "$TMP/padded.md" "$F/vendored/v.md"
   cp "$TMP/padded.md" "$F/node_modules/pkg/README.md"
   if fcheck > /dev/null 2>&1; then ok "an excluded folder and node_modules are not read"; else bad "an excluded folder or node_modules was read: $(fcheck 2>&1)"; fi
